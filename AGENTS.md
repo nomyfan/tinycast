@@ -3,7 +3,7 @@
 This file provides guidance to coding agents working with code in this repository.
 
 Tinycast is a Raycast-style app launcher, clipboard history and script runner for macOS only, written in Rust on
-[Native Shell (nsh)](https://nsh.dev) 0.6. It lives in the menu bar; global shortcuts open a popup with the
+[Native Shell (nsh)](https://nsh.dev) 0.8. It lives in the menu bar; global shortcuts open a popup with the
 launcher (⌥Space by default) or the clipboard history (⌥⇧V).
 
 ## Commands
@@ -18,13 +18,17 @@ nsh package --target macos    # release build: .nsh/out/Tinycast.app, signed ad 
 scripts/build.sh              # the same, re-signed with a Keychain certificate (MACOS_SIGNING_IDENTITY overrides)
 ```
 
-- Use `nsh run`, not `cargo run`: only `nsh` applies `nsh.json` (main window hidden, `activationPolicy: accessory`
-  so no Dock icon). `src/main.rs` is the template's `cargo run` entry and ignores it.
+- Use `nsh run`, not `cargo run`: only `nsh` applies `nsh.json` (`activationPolicy: accessory`, so no Dock icon).
+  `src/main.rs` is the template's `cargo run` entry and ignores it.
 - `nsh run` and `nsh package` build the app with the CLI's own nsh crates: they compile a copy of `Cargo.toml`
-  (`.nsh/rust/app-crates/`) whose nsh dependencies are pinned to the CLI's version (`=0.6.0` under CLI 0.6.0),
+  (`.nsh/rust/app-crates/`) whose nsh dependencies are pinned to the CLI's version (`=0.8.1` under CLI 0.8.1),
   whatever `Cargo.toml` asks. Keep the CLI (`nsh update`) at the version `Cargo.toml` names, or `cargo` and the
   running app use different nsh.
-- `rust-toolchain.toml` pins Rust 1.100.0: the nsh 0.6 crates need rustc ≥ 1.97.
+- `nsh package` builds the runner with the `runner` profile of the workspace it writes (`.nsh/rust/Cargo.toml`,
+  regenerated each time): fat LTO over one codegen unit, minutes per package. `.cargo/config.toml` overrides it with
+  thin LTO over 16 units; Cargo's configuration takes precedence over the manifest, and Cargo finds the file from
+  `.nsh/rust/`.
+- `rust-toolchain.toml` pins Rust 1.100.0: the nsh 0.8 crates need rustc ≥ 1.97.
 - `nsh package` signs macOS apps ad hoc only (`--sign` is iOS-only), and an ad-hoc signature loses the
   Accessibility permission pasting needs at every rebuild. `scripts/build.sh` re-signs with a Developer ID
   Application or Apple Development certificate (hardened runtime), picked as `../gatelock` picks it.
@@ -33,9 +37,12 @@ scripts/build.sh              # the same, re-signed with a Keychain certificate 
 
 ## Architecture
 
-- **The hidden main window is the app's host.** `App` in `src/lib.rs` never shows; it owns the state (`Launcher`,
-  a `Copy` struct of signals: apps, running apps, clipboard history, settings, mode), the global shortcuts, the
-  tray menu, the clipboard watch and the config watch.
+- **The app has no window of its own.** Since nsh 0.7 a Rust root gets no window it doesn't declare: `App` in
+  `src/lib.rs` renders in nsh's app host, which never shows, and declares none. It owns the state (`Launcher`, a
+  `Copy` struct of signals: apps, running apps, clipboard history, settings, mode), the global shortcuts, the tray
+  menu, the clipboard watch and the config watch. The default quit mode keeps a macOS app running with no window
+  open, as Tinycast is most of the time. `nsh.json` has no `window`: it would only be launch defaults for the first
+  window opened, the popup or the HUD.
 - **The popup** is `open_window(window().kind(WindowKind::Popup))` with `activate: false`, which the macOS backend
   makes an `NSPanel` with `NonactivatingPanel`: it takes the keyboard while the app the user was in stays
   frontmost. That is what lets "paste" close the popup and post ⌘V into that app (`mac::post_paste`, which needs
@@ -85,9 +92,11 @@ Data: `~/Library/Application Support/Tinycast/` (`history.json`, `images/`), ico
 
 ## nsh pitfalls found here
 
-- `WindowRef::focus()` right after `open_window()` is dropped (the native window is made at the commit); defer it
-  with `request_animation_frame`. `auto_focus` can miss for the same reason, so the popup also focuses the search
-  field when the window gains focus (`Launcher::focus_search`).
+- `auto_focus` can miss the popup's search field (it runs before the field is in a window), so the popup also
+  focuses it when the window gains focus (`Launcher::focus_search`).
+- A press on a view other than a field ends the editing of the focused field (nsh 0.8), and `Command` binds its keys
+  only while its search field has the focus. The popup's surface is `focusable(false)`, which keeps the field
+  editing whatever is pressed in it (a row, the ⌘K panel's items, a button).
 - With a non-activating panel key, `NSApp.isActive` reports `true` although the other app stays frontmost; check
   `NSWorkspace.frontmostApplication` instead.
 - Tasks, timers and key bindings belong to the owner they were made under, and the popup's owner goes when it
@@ -95,8 +104,8 @@ Data: `~/Library/Application Support/Tinycast/` (`history.json`, `images/`), ico
 - Native alert dialogs take the focus, and the popup closes on blur (`close_on_blur`), cancelling what awaited
   them. Keep confirmations inside the popup.
 - The popup's `close_on_escape` is off so `Command`'s `on_cancel` decides what Escape does.
-- `register_global_shortcut` panics on an invalid keystroke: validate with `nsh_core::desktop::Shortcut::parse`.
-  With Spotlight's ⌘Space setting on, Spotlight gets the key whatever is registered, so
+- `register_global_shortcut` answers `false` for an invalid keystroke as for a held one; keystrokes are validated
+  first with `nsh_core::desktop::Shortcut::parse` so the tray tells the two apart. With Spotlight's ⌘Space setting on, Spotlight gets the key whatever is registered, so
   `mac::spotlight_takes_cmd_space` checks that separately. `register_global_shortcut` always asks for an exclusive
   Carbon hot key, which another app's exclusive registration of the keystroke makes answer `false`; macOS 27's
   Spotlight (the Siri AI app, relaunched at once when killed) registers ⌘Space even with that setting off. Tinycast
@@ -111,14 +120,15 @@ Data: `~/Library/Application Support/Tinycast/` (`history.json`, `images/`), ico
   it: use translucent foreground shades (`bg-foreground/10`, `border-foreground/10`). It has the system window
   shadow, which outlines it in light mode, so its border is dark mode's only (`SHADOWED_GLASS_CLASS`); the HUD has
   no shadow and keeps it in both.
-- A window opened with `open_window` is laid out once at the hidden main window's size (1200×800) a few frames after
-  it shows; the window keeps its size and cuts the content off. Content that fills the window by stretching
-  (`flex_1`) overruns it for that frame (the popup's bottom and right corners showed square), so the popup's
-  surface has a fixed size (`POPUP_WIDTH`/`POPUP_HEIGHT`, the window's `default_size` too).
 
 ## References
 
 - nsh docs: <https://nsh.dev/llms.txt> (every page is also served as Markdown at its URL plus `.md`).
-- The nsh crates' source in `~/.cargo/registry/src/*/nsh-{core,base,platform-macos}-0.6.1` is the most precise
+- The nsh crates' source in `~/.cargo/registry/src/*/nsh-{core,base,platform-macos}-0.8.1` is the most precise
   reference for the Rust API and macOS behavior.
-- Project skills (`.agents/skills.toml`, linked from `.claude/skills`): `nsh` and `nsh-design-guides`.
+- Project skills (`.agents/skills.toml`, linked from `.claude/skills`): `nsh` and `nsh-design-guides`, from the
+  nsh repository at the tag of the nsh version in use. They are managed with the `skill` command (skills-man), which
+  reads and writes `skills.toml` and `skills/` in the current directory, so run it in `.agents/`. `skill update`
+  only looks for changes at the tag the skill was installed from; when nsh is upgraded, install each skill again
+  from the new tag: `cd .agents && skill install -y https://github.com/longbridge/nsh/tree/v<version>/skills/<name>`.
+  The skills' files are ignored by git; only `skills.toml` is committed.

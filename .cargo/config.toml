@@ -1,0 +1,8 @@
+# The release runner `nsh package` builds (`scripts/build.sh` too) uses the `runner` profile of the
+# workspace nsh writes in `.nsh/rust/Cargo.toml`: fat LTO over one codegen unit, which takes minutes
+# for each package. A profile in Cargo's configuration takes precedence over the manifest's, and
+# Cargo finds this file from `.nsh/rust/`: thin LTO over release's 16 units is enough here.
+[profile.runner]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
