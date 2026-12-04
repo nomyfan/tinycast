@@ -24,6 +24,10 @@ scripts/build.sh              # the same, re-signed with a Keychain certificate 
   (`.nsh/rust/app-crates/`) whose nsh dependencies are pinned to the CLI's version (`=0.8.1` under CLI 0.8.1),
   whatever `Cargo.toml` asks. Keep the CLI (`nsh update`) at the version `Cargo.toml` names, or `cargo` and the
   running app use different nsh.
+- `nsh package` builds the runner with the `runner` profile of the workspace it writes (`.nsh/rust/Cargo.toml`,
+  regenerated each time): fat LTO over one codegen unit, minutes per package. `.cargo/config.toml` overrides it with
+  thin LTO over 16 units; Cargo's configuration takes precedence over the manifest, and Cargo finds the file from
+  `.nsh/rust/`.
 - `rust-toolchain.toml` pins Rust 1.100.0: the nsh 0.8 crates need rustc ≥ 1.97.
 - `nsh package` signs macOS apps ad hoc only (`--sign` is iOS-only), and an ad-hoc signature loses the
   Accessibility permission pasting needs at every rebuild. `scripts/build.sh` re-signs with a Developer ID
