@@ -1,13 +1,13 @@
 [skills.nsh]
-source_url = "https://github.com/longbridge/nsh/tree/v0.6.1/skills/nsh"
+source_url = "https://github.com/longbridge/nsh/tree/v0.8.1/skills/nsh"
 slug = "longbridge/nsh"
 path = "skills/nsh"
-sha = "2f51d8611677c8a6bbad937b39756e8d0cc45350"
-checksum = "sha256:1ca70a1ddf64b40769e834b0b3ce220b495ce5d1c0509ab488edddcdf69fad4f"
+sha = "16589e25e030c933b65d5124a5f9e62c962a5205"
+checksum = "sha256:63d379664b1d8bb17e94d6330f99681e070e767dc15972f7329c6e52ef7a9559"
 
 [skills.nsh-design-guides]
-source_url = "https://github.com/longbridge/nsh/tree/v0.6.1/skills/nsh-design-guides"
+source_url = "https://github.com/longbridge/nsh/tree/v0.8.1/skills/nsh-design-guides"
 slug = "longbridge/nsh"
 path = "skills/nsh-design-guides"
-sha = "141785122b4f8de8565108e3efd18cab9318df9c"
-checksum = "sha256:eb2dcea1d39e5c3e5deb326423effab0c60edecf831b309516e0451c10651835"
+sha = "099f0f181141d27ec1483647f0b0c5a698850a9f"
+checksum = "sha256:45dced3ecc06ef5efc8d8b016c8a23103350b729d19aec6204eaa31d6ee54927"

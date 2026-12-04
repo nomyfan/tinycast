@@ -6,9 +6,5 @@
   "icon": { "macos": "assets/icon/app-icon.png" },
   "rust": ".",
   "root": "App",
-  "window": {
-    "title": "Tinycast",
-    "defaultVisible": false
-  },
   "macos": { "activationPolicy": "accessory" }
 }

@@ -1,6 +1,6 @@
 //! Tinycast: an app launcher and clipboard history for macOS.
 //!
-//! The app lives in the menu bar with its main window hidden; global
+//! The app lives in the menu bar, with no window of its own; global
 //! shortcuts open a non-activating popup, so the app the user is in keeps
 //! the focus and gets it back, with a paste, when the popup closes.
 
@@ -126,20 +126,15 @@ impl Launcher {
                 self.popup.replace(None);
             })
             .content(move || popup_content(self));
-        // Without a display the popup opens on the hidden main window's,
-        // always the same one.
+        // Without a display the popup opens on `NSScreen.mainScreen`.
         if let Some(display) = mouse_display() {
             options = options.display(display.id);
         }
         let popup = open_window(options);
+        if let Some(popup) = &popup {
+            popup.focus();
+        }
         self.popup.replace(popup);
-        // The window is made when this turn commits; a focus request sent
-        // before that is lost, and the popup would show without the keyboard.
-        request_animation_frame(move |_| {
-            if let Some(popup) = self.popup.get() {
-                popup.focus();
-            }
-        });
     }
 
     /// Puts the keyboard in the palette's search field. `auto_focus` alone
@@ -282,8 +277,9 @@ pub(crate) fn accessibility_granted() -> bool {
     false
 }
 
-/// The application's root: the hidden main window's content, which keeps
-/// the state, the shortcuts, the tray and the clipboard watch.
+/// The application's root: it declares no window (nsh's app host never
+/// shows) and keeps the state, the shortcuts, the tray and the clipboard
+/// watch.
 #[component]
 pub fn App() -> impl IntoElement {
     let launcher = Launcher {
@@ -490,7 +486,7 @@ pub(crate) const FROSTED_GLASS_CLASS: &str =
 const SHADOWED_GLASS_CLASS: &str =
     "dark:border dark:border-foreground/10 bg-popover/55 text-popover-foreground";
 
-/// The popup's size: its window's and its surface's.
+/// The popup window's size.
 const POPUP_WIDTH: f32 = 760.0;
 const POPUP_HEIGHT: f32 = 460.0;
 
@@ -501,12 +497,11 @@ fn popup_content(launcher: Launcher) -> impl IntoElement {
         }
     });
     view()
-        // Its own size, not the window's: as the popup opens, nsh lays the
-        // window's root out once at the hidden main window's size
-        // (1200×800), which overran the window with the surface, its bottom
-        // and right corners cut square, for a frame (longbridge/nsh#2764).
-        .w(px(POPUP_WIDTH))
-        .h(px(POPUP_HEIGHT))
+        .size_full()
+        // A press on a row or a button keeps the search field editing, so
+        // the palette's keys still work after it: on any other view, nsh
+        // ends a field's editing.
+        .focusable(false)
         .rounded(px(14.0))
         .overflow_hidden()
         .macos_backdrop(frosted_glass())
